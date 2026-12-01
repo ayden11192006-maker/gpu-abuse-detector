@@ -1,0 +1,26 @@
+{
+  "_comment": "Indicators for well-known, publicly documented cryptocurrency miners. Names and pool conventions only; no binaries. Extend per your fleet. sha256 entries are left for operators to fill from their own threat-intel feeds.",
+  "process_names": [
+    "xmrig", "xmrig-cuda", "xmr-stak", "t-rex", "trex", "lolminer", "nbminer",
+    "phoenixminer", "gminer", "miner", "teamredminer", "bzminer", "rigel",
+    "srbminer", "srbminer-multi", "ethminer", "nanominer", "cpuminer", "ccminer",
+    "kawpowminer", "onezerominer", "wildrig", "excavator"
+  ],
+  "cmdline_patterns": [
+    "stratum\\+(tcp|ssl|tls)://",
+    "stratum2?://",
+    "--donate-level",
+    "--algo[ =](rx/|kawpow|ethash|etchash|autolykos|kheavyhash|octopus)",
+    "-a (ethash|etchash|kawpow|autolykos2|kheavyhash|octopus)\\b",
+    "--coin[ =]",
+    "\\b(-u|--user|--wallet)[ =][0-9a-zA-Z]{26,}",
+    "nicehash",
+    "--cuda-devices|--opencl-devices"
+  ],
+  "pool_ports": [3333, 4444, 5555, 7777, 9999, 14444, 14433, 45700],
+  "pool_domain_keywords": [
+    "pool", "mining", "nanopool", "2miners", "f2pool", "ethermine", "hashvault",
+    "supportxmr", "minexmr", "herominers", "nicehash", "moneroocean", "unmineable"
+  ],
+  "sha256": []
+}
