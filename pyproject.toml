@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpuguard"
+version = "0.1.0"
+description = "Open-source detector for GPU compute hijacking and login abuse on cloud gaming / GPU rental hosts"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []          # stdlib only, so the agent drops onto any GPU VM
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+gpuguard = "gpuguard.cli:main"
+
+[tool.setuptools]
+packages = ["gpuguard", "gpuguard.login"]
+
+[tool.setuptools.package-data]
+gpuguard = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,34 @@
+# /etc/systemd/system/gpuguard.service
+# Replace the webhook URL with your own collector endpoint.
+[Unit]
+Description=gpuguard GPU abuse detector
+After=network-online.target nvidia-persistenced.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env gpuguard agent \
+    --interval 30 \
+    --session-file /run/gpuguard/session.json \
+    --baseline /var/lib/gpuguard/baseline.json \
+    --out /var/log/gpuguard/alerts.jsonl \
+    --webhook https://alerts.example.internal/gpuguard \
+    --min-severity medium
+Restart=always
+RestartSec=10
+StateDirectory=gpuguard
+LogsDirectory=gpuguard
+RuntimeDirectory=gpuguard
+RuntimeDirectoryPreserve=yes
+# Needs to read other users' /proc entries, so it runs as root, but read-only.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ReadWritePaths=/var/lib/gpuguard /var/log/gpuguard /run/gpuguard
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+MemoryMax=128M
+CPUQuota=5%
+
+[Install]
+WantedBy=multi-user.target
