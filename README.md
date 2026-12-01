@@ -11,20 +11,9 @@ It has two parts:
 
 Everything is pure Python standard library, so it runs on any VM image with Python 3.11+. Every detector can be tested without a GPU.
 
-```
-$ python3 scripts/demo_hijack.py
-== Phase 1: legitimate player gaming (expect: quiet) =================
-  6 polls, bursty GPU load, session active: no alerts
-== Phase 3: attacker lands on the VM using a stolen account ==========
-  [CRITICAL] +2.3s persistence.cron      Persistence location added: /etc/cron.d/.sysupdate
-  [CRITICAL] +2.3s persistence.systemd   Persistence location added: /etc/systemd/system/gpu-helper.service
-  [HIGH    ] +2.3s persistence.ssh_key   Persistence location modified: /home/player/.ssh/authorized_keys
-== Phase 4: dummy 'miner' starts and dials the fake pool =============
-  [CRITICAL] +2.6s proc.miner            Possible miner process pid=374 (name=xmrig; 2 miner cmdline pattern(s))
-  [HIGH    ] +2.6s net.pool_port         Outbound TCP to mining-pool port 127.0.0.1:3333 from pid 369
-== Phase 5: GPU pinned with nobody home ==============================
-  [HIGH    ] +3.9s gpu.idle_saturation   GPU 0 saturated for 6 samples (util~99%, power~96%) with no active user session
-```
+![Demo output: a simulated GPU hijack, with every detector alerting within about 4 seconds and no alerts during legitimate play](docs/demo.png)
+
+*Output of `python3 scripts/demo_hijack.py`, a fully simulated hijack. The "miner" is a harmless script that only sleeps, and the "pool" is a socket on 127.0.0.1.*
 
 > **Why this exists.** GPU platforms rent out the one resource attackers most want to steal. On 29–30 Nov 2026, the cloud-gaming provider Shadow suspended service across its data centres. It said it was responding to large-scale, AI-assisted attempts to access its GPU servers. Shadow has not published technical details, and this project makes no claims about its systems. See [WRITEUP.md](WRITEUP.md) for what is public and what a platform can learn from it.
 
@@ -227,6 +216,7 @@ gpuguard/
 scripts/demo_hijack.py   end-to-end simulated scenario
 tests/                   54 tests (unit, live /proc, end-to-end demo, review regressions)
 deploy/                  systemd unit
+docs/demo.png            screenshot of the demo (shown above)
 WRITEUP.md               the write-up
 ```
 
