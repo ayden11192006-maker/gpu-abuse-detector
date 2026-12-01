@@ -19,7 +19,7 @@ This write-up does not guess at Shadow's internal architecture. It asks a narrow
 
 ## 2. Why GPU platforms are a special target
 
-Most breaches are about data. GPU platforms have a second, more liquid asset: **compute you can turn straight into money**. MITRE ATT&CK tracks this as *Resource Hijacking* (T1496) [5]. For years it has been one of the most common outcomes of a cloud compromise. In Google Cloud's 2021 *Threat Horizons* report, cryptocurrency mining was by far the most common activity on compromised instances [6]. Sysdig estimated that cryptojacking costs victims about $53 in cloud spend for every $1 the attacker earns [7]. In other words, the victim pays for the attack many times over.
+Most breaches are about data. GPU platforms have a second, more liquid asset: **compute you can turn straight into money**. MITRE ATT&CK tracks this as *Resource Hijacking* (T1496) [5]. For years it has been one of the most common outcomes of a cloud compromise. In Google Cloud's November 2021 *Threat Horizons* report, 86% of 50 recently compromised Google Cloud instances were used for cryptocurrency mining, sometimes within 22 seconds of compromise [6]. Sysdig estimated that cryptojacking costs victims about $53 in cloud spend for every $1 the attacker earns [7]. In other words, the victim pays for the attack many times over.
 
 Three trends make this more urgent for gaming and rental platforms specifically:
 
@@ -106,11 +106,11 @@ All accessed 1 December 2026. Items [1]–[4] are recent coverage of an ongoing 
 
 1. Cyberattaque.org, "Shadow : une cyberattaque orchestrée par l'IA paralyse ses serveurs", 1 Dec 2026. https://www.cyberattaque.org/shadow-des-hackers-utilisent-lia-pour-sattaquer-a-des-milliers-de-serveurs/
 2. Cybersixt, "Shadow PC down: AI-driven attacks on GPU servers halt service", Dec 2026. https://cybersixt.com/originals/shadow-pc-security-incident
-3. Shadow (@Shadow_Official) on X, service update, 1 Dec 2026. https://x.com/Shadow_Official/status/2127716846602182746
+3. Shadow (@Shadow_Official) on X, service update, 1 Dec 2026. https://x.com/Shadow_Official/status/2127716846602182746 (quoted from the post text as shown in search results; check against the post before republishing).
 4. InformatiqueNews, "Avec Blade, Shadow veut faire tourner l'IA quand ses joueurs dorment", Oct 2026. https://www.informatiquenews.fr/shadow-blade-gpu-cloud-gaming-ia-251009
 5. MITRE ATT&CK, T1496 Resource Hijacking. https://attack.mitre.org/techniques/T1496/
-6. Google Cloud Cybersecurity Action Team, *Threat Horizons* report, Nov 2021. https://services.google.com/fh/files/blogs/gcat_threathorizons_full_nov2021.pdf
-7. Sysdig, *2022 Cloud-Native Threat Report*. https://sysdig.com/2022-cloud-native-threat-report/
+6. Google Cloud, "Coin mining, ransomware, APTs target cloud: GCAT report" (Threat Horizons, Nov 2021). https://cloud.google.com/blog/products/identity-security/coin-mining-ransomware-apts-target-cloud-gcat-report
+7. Sysdig, "Sysdig Threat Report Reveals Victims Lose $53 for every $1 Cryptojackers Gain", 28 Sep 2022 (2022 Cloud-Native Threat Report). https://sysdig.com/press-releases/sysdig-threat-report-reveals-victims-lose-53-for-every-1-cryptojackers-gain
 8. Anthropic, "Disrupting the first reported AI-orchestrated cyber espionage campaign", Nov 2025. https://www.anthropic.com/news/disrupting-AI-espionage
 9. The Register, coverage of the ShadowRay 2.0 self-replicating botnet on Ray clusters, 18 Nov 2025. https://www.theregister.com/2025/11/18/selfreplicating_botnet_ray_clusters/
 10. OWASP, Credential stuffing. https://owasp.org/www-community/attacks/Credential_stuffing

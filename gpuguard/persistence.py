@@ -11,12 +11,13 @@ against a throwaway directory tree instead of the real /etc.
 from __future__ import annotations
 
 import glob
-import hashlib
 import json
 import os
+import re
 from typing import Iterator
 
 from .alerts import Alert
+from .procs import sha256_file
 from .signatures import Signatures
 
 DEFAULT_WATCH = [
@@ -56,11 +57,16 @@ def _kind(rel: str) -> str:
 
 
 def _sha(path: str) -> str | None:
-    try:
-        with open(path, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
-    except OSError:
-        return None
+    # Streamed and capped: an attacker can point a cron.d symlink at a huge file
+    # to make a naive agent read it all into memory.
+    digest = sha256_file(path, limit=16 * 1024 * 1024)
+    if digest is None:  # too big (or unreadable): still track it, by size+mtime
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        return f"oversize:{st.st_size}:{st.st_mtime_ns}"
+    return digest
 
 
 def snapshot(root: str = "/", watch: list[str] | None = None) -> dict[str, str]:
@@ -111,7 +117,8 @@ class PersistenceDetector:
             full = os.path.join(self.root, rel)
             kind = _kind(rel)
             sev = "medium"
-            ev: dict = {"path": "/" + rel, "change": change, "sha256": after}
+            # key includes the hash, so a *later* change to the same file alerts again
+            ev: dict = {"key": f"{rel}@{after}", "path": "/" + rel, "change": change, "sha256": after}
             if after is not None:
                 try:
                     with open(full, encoding="utf-8", errors="replace") as fh:
@@ -119,8 +126,9 @@ class PersistenceDetector:
                 except OSError:
                     content = ""
                 miner_hits = [p.pattern for p in self.sigs.cmdline_patterns if p.search(content)]
+                lowered = content.lower()
                 miner_hits += [n for n in self.sigs.process_names
-                               if len(n) > 4 and n in content.lower()]
+                               if re.search(r"(?<![a-z0-9])" + re.escape(n) + r"(?![a-z0-9])", lowered)]
                 if miner_hits:
                     sev = "critical"
                     ev["miner_indicators"] = miner_hits

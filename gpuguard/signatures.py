@@ -17,6 +17,7 @@ class Signatures:
     pool_ports: set[int] = field(default_factory=set)
     pool_domain_keywords: list[str] = field(default_factory=list)
     sha256: set[str] = field(default_factory=set)
+    benign_domain_suffixes: list[str] = field(default_factory=list)
 
     @classmethod
     def load(cls, path: str | None = None) -> "Signatures":
@@ -28,4 +29,5 @@ class Signatures:
             pool_ports={int(p) for p in raw.get("pool_ports", [])},
             pool_domain_keywords=[k.lower() for k in raw.get("pool_domain_keywords", [])],
             sha256={h.lower() for h in raw.get("sha256", [])},
+            benign_domain_suffixes=[d.lower() for d in raw.get("benign_domain_suffixes", [])],
         )

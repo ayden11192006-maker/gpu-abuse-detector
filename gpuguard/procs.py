@@ -111,10 +111,20 @@ class MinerProcessDetector:
 
         hit_hash = None
         if self.hash_binaries and self.sigs.sha256 and p.exe:
-            exe = p.exe.removesuffix(" (deleted)")
-            if exe not in self._hash_cache:
-                self._hash_cache[exe] = sha256_file(f"{self.proc_root}/{p.pid}/exe")
-            digest = self._hash_cache[exe]
+            exe_link = f"{self.proc_root}/{p.pid}/exe"
+            try:  # cache by file identity, not path, so a swapped binary is re-hashed
+                st = os.stat(exe_link)
+                ident = f"{st.st_dev}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}"
+            except OSError:
+                ident = None
+            if ident is None:
+                digest = None
+            else:
+                if ident not in self._hash_cache:
+                    if len(self._hash_cache) > 10_000:
+                        self._hash_cache.clear()
+                    self._hash_cache[ident] = sha256_file(exe_link)
+                digest = self._hash_cache[ident]
             if digest and digest in self.sigs.sha256:
                 hit_hash = digest
 
@@ -123,7 +133,7 @@ class MinerProcessDetector:
             return
         if p.exe and p.exe.endswith(" (deleted)"):
             score += 1  # running from a deleted binary is a classic dropper trait
-        severity = "critical" if score >= 4 else "high" if score >= 2 else "medium"
+        severity = "critical" if score >= 4 else "high"
         reasons = []
         if hit_names:
             reasons.append(f"name={','.join(hit_names)}")
@@ -135,6 +145,6 @@ class MinerProcessDetector:
             detector="proc.miner",
             severity=severity,
             summary=f"Possible miner process pid={p.pid} ({'; '.join(reasons)})",
-            evidence={**base_ev, "matched_names": hit_names,
+            evidence={**base_ev, "key": f"{p.pid}|{p.exe}|{p.comm}", "matched_names": hit_names,
                       "matched_patterns": hit_patterns, "matched_sha256": hit_hash},
         )

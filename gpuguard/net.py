@@ -57,7 +57,7 @@ def parse_proc_net_tcp(text: str) -> list[Conn]:
     return conns
 
 
-def read_connections(proc_root: str = "/proc") -> list[Conn]:
+def read_connections(proc_root: str = "/proc", attach_pids: bool = True) -> list[Conn]:
     conns: list[Conn] = []
     for name in ("tcp", "tcp6"):
         try:
@@ -65,7 +65,8 @@ def read_connections(proc_root: str = "/proc") -> list[Conn]:
                 conns.extend(parse_proc_net_tcp(fh.read()))
         except OSError:
             pass
-    _attach_pids(conns, proc_root)
+    if attach_pids:
+        _attach_pids(conns, proc_root)
     return conns
 
 
@@ -103,20 +104,32 @@ class PoolConnectionDetector:
         self.ignore_loopback = ignore_loopback
 
     def scan(self, conns: list[Conn] | None = None) -> Iterator[Alert]:
-        for c in conns if conns is not None else read_connections(self.proc_root):
+        if conns is None:
+            conns = read_connections(self.proc_root, attach_pids=False)
+            resolve = True
+        else:
+            resolve = False
+        hits = []
+        for c in conns:
             if c.state not in (TCP_ESTABLISHED, TCP_SYN_SENT):
                 continue
             if c.remote_port not in self.sigs.pool_ports:
                 continue
             ip = ipaddress.ip_address(c.remote)
-            if self.ignore_loopback and ip.is_loopback:
+            mapped = getattr(ip, "ipv4_mapped", None)  # ::ffff:127.0.0.1 on tcp6 sockets
+            if self.ignore_loopback and (ip.is_loopback or (mapped and mapped.is_loopback)):
                 continue
+            hits.append(c)
+        if resolve and hits:  # walking every /proc/*/fd is costly; only do it when needed
+            _attach_pids(hits, self.proc_root)
+        for c in hits:
             yield Alert(
                 detector="net.pool_port",
                 severity="high",
                 summary=f"Outbound TCP to mining-pool port {c.remote}:{c.remote_port}"
                         + (f" from pid {c.pid}" if c.pid else ""),
-                evidence={"remote": f"{c.remote}:{c.remote_port}", "local": f"{c.local}:{c.local_port}",
+                evidence={"key": f"{c.remote}:{c.remote_port}|{c.local_port}|{c.pid}",
+                          "remote": f"{c.remote}:{c.remote_port}", "local": f"{c.local}:{c.local_port}",
                           "pid": c.pid, "state": "ESTABLISHED" if c.state == TCP_ESTABLISHED else "SYN_SENT"},
             )
 
@@ -133,6 +146,8 @@ class PoolConnectionDetector:
                 )
             for host in {h for h in HOSTNAME.findall(text.lower())
                          if h.rsplit(".", 1)[-1] not in NOT_TLDS}:
+                if any(host == b or host.endswith("." + b) for b in self.sigs.benign_domain_suffixes):
+                    continue
                 if any(kw in host for kw in self.sigs.pool_domain_keywords):
                     yield Alert(
                         detector="net.pool_domain", severity="medium",

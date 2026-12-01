@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
+from typing import Callable, Iterable
 from dataclasses import dataclass, field
 
-from .alerts import Alert, AlertSink
+from .alerts import Alert, AlertSink, _default_key
 from .gpu import (FileSession, GpuIdleSaturationDetector, GpuSource, GpuThresholds,
-                  MockGpuSource, NvidiaSmiSource, SessionSource, StaticSession, WhoSession)
+                  MockGpuSource, NoGpuSource, NvidiaSmiSource, SessionSource, StaticSession,
+                  WhoSession)
 from .net import PoolConnectionDetector
 from .persistence import PersistenceDetector, load_baseline, save_baseline, snapshot
 from .procs import MinerProcessDetector, iter_processes
@@ -27,12 +30,19 @@ class AgentConfig:
     interval_s: float = 30.0
     thresholds: GpuThresholds = field(default_factory=GpuThresholds)
     ignore_loopback: bool = False
+    heartbeat_s: float = 0.0            # >0: emit agent.heartbeat this often (detect a killed agent)
 
 
 def make_gpu_source(cfg: AgentConfig) -> GpuSource:
-    if cfg.gpu_source == "nvidia" or (cfg.gpu_source == "auto" and NvidiaSmiSource.available()):
+    if cfg.gpu_source == "mock":
+        return MockGpuSource(cfg.mock_profile)
+    if cfg.gpu_source == "nvidia" or NvidiaSmiSource.available():
         return NvidiaSmiSource()
-    return MockGpuSource(cfg.mock_profile)
+    # Never fall back to simulated data on a real host: that would look healthy
+    # while actually being blind. Say so loudly instead.
+    sys.stderr.write("gpuguard: WARNING nvidia-smi not found; GPU checks disabled "
+                     "(other detectors still run). Use --gpu-source mock to simulate.\n")
+    return NoGpuSource()
 
 
 def make_session_source(cfg: AgentConfig) -> SessionSource:
@@ -65,26 +75,42 @@ class Agent:
                 pass  # keep the in-memory baseline
 
     def tick(self) -> list[Alert]:
+        """One poll. Each detector is isolated: a failure in one (nvidia-smi
+        hanging, a /proc race) is reported and the others still run."""
         alerts: list[Alert] = []
-        alerts += self.gpu_det.observe(self.gpu.read(), self.session.read())
-        procs = list(iter_processes(self.cfg.proc_root))
-        alerts += self.proc_det.scan(procs)
-        alerts += self.net_det.scan()
-        alerts += self.net_det.scan_text((f"pid {p.pid} cmdline", p.cmdline)
-                                         for p in procs if p.pid != os.getpid())
-        alerts += self.persist_det.diff(self.baseline)
-        emitted = [a for a in alerts if self.sink.emit(a, dedupe_key=_key(a))]
-        return emitted
+        procs: list = []
+
+        def guarded(name: str, fn: Callable[[], Iterable[Alert]]) -> None:
+            try:
+                alerts.extend(fn())
+            except Exception as exc:  # noqa: BLE001 - keep the agent alive
+                alerts.append(Alert("agent.detector_error", "medium",
+                                    f"Detector {name} failed: {type(exc).__name__}: {exc}",
+                                    {"key": f"{name}|{type(exc).__name__}", "detector": name}))
+
+        guarded("gpu", lambda: self.gpu_det.observe(self.gpu.read(), self.session.read()))
+        guarded("procs", lambda: procs.extend(iter_processes(self.cfg.proc_root)) or [])
+        guarded("proc.miner", lambda: self.proc_det.scan(procs))
+        guarded("net.pool_port", lambda: self.net_det.scan())
+        guarded("net.text", lambda: self.net_det.scan_text(
+            (f"pid {p.pid} cmdline", p.cmdline) for p in procs if p.pid != os.getpid()))
+        guarded("persistence", lambda: self.persist_det.diff(self.baseline))
+        return [a for a in alerts if self.sink.emit(a, dedupe_key=_default_key(a))]
+
+    def heartbeat(self) -> None:
+        self.sink.emit(Alert("agent.heartbeat", "info", "gpuguard agent alive",
+                             {"gpu_source": type(self.gpu).__name__,
+                              "session_source": type(self.session).__name__}), force=True)
 
     def run(self, iterations: int | None = None) -> None:
         n = 0
+        last_beat = 0.0
         while iterations is None or n < iterations:
+            if self.cfg.heartbeat_s > 0 and time.time() - last_beat >= self.cfg.heartbeat_s:
+                self.heartbeat()
+                last_beat = time.time()
             self.tick()
             n += 1
             if iterations is None or n < iterations:
                 time.sleep(self.cfg.interval_s)
 
-
-def _key(a: Alert) -> str:
-    from .alerts import _default_key
-    return _default_key(a)

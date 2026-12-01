@@ -1,4 +1,5 @@
 # /etc/systemd/system/gpuguard.service
+# Install first:  sudo python3 -m venv /opt/gpuguard && sudo /opt/gpuguard/bin/pip install .
 # Replace the webhook URL with your own collector endpoint.
 [Unit]
 Description=gpuguard GPU abuse detector
@@ -7,13 +8,14 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/env gpuguard agent \
+ExecStart=/opt/gpuguard/bin/gpuguard agent \
     --interval 30 \
     --session-file /run/gpuguard/session.json \
     --baseline /var/lib/gpuguard/baseline.json \
     --out /var/log/gpuguard/alerts.jsonl \
     --webhook https://alerts.example.internal/gpuguard \
-    --min-severity medium
+    --min-severity medium \
+    --heartbeat 300
 Restart=always
 RestartSec=10
 StateDirectory=gpuguard

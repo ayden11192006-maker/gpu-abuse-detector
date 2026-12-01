@@ -127,7 +127,7 @@ def impossible_travel(events: Iterable[AuthEvent], max_kmh: float = 1000.0,
         speed = km / hours
         if speed > max_kmh:
             yield Alert(
-                detector="login.impossible_travel",
+                detector="login.impossible_travel", ts=e.ts,
                 severity="high" if speed > 3 * max_kmh else "medium",
                 summary=(f"User {e.user}: {prev.country or '?'} -> {e.country or '?'} "
                          f"{km:.0f} km in {hours * 60:.0f} min (~{speed:,.0f} km/h)"),
@@ -163,7 +163,7 @@ def signup_bursts(events: Iterable[AuthEvent], window_s: float = 600.0,
                 firing.add(k)
                 users = sorted({x.user for x in w})
                 yield Alert(
-                    detector=f"login.signup_burst.{k[0]}",
+                    detector=f"login.signup_burst.{k[0]}", ts=e.ts,
                     severity="high" if k[0] == "device_fp" else "medium",
                     summary=f"{len(w)}+ signups from {k[0]}={k[1]} within {window_s / 60:.0f} min",
                     evidence={"key": f"{k[1]}@{w[0].ts}", k[0]: k[1], "count": len(w),
@@ -186,6 +186,7 @@ def credential_stuffing(events: Iterable[AuthEvent], window_s: float = 900.0,
     """
     windows: dict[str, deque[AuthEvent]] = defaultdict(deque)
     fired: set[str] = set()
+    last_hot: dict[str, float] = {}  # last time the IP met the stuffing criteria
     for e in events:
         if e.event != "login":
             continue
@@ -196,11 +197,13 @@ def credential_stuffing(events: Iterable[AuthEvent], window_s: float = 900.0,
         fails = [x for x in w if not x.success]
         users = {x.user for x in w}
         ratio = len(fails) / len(w)
-        if len(fails) >= min_failures and len(users) >= min_users and ratio >= min_fail_ratio:
+        hot = len(fails) >= min_failures and len(users) >= min_users and ratio >= min_fail_ratio
+        if hot:
+            last_hot[e.ip] = e.ts
             if e.ip not in fired:
                 fired.add(e.ip)
                 yield Alert(
-                    detector="login.credential_stuffing", severity="high",
+                    detector="login.credential_stuffing", severity="high", ts=e.ts,
                     summary=(f"IP {e.ip}: {len(fails)} failed logins across {len(users)} "
                              f"accounts in {window_s / 60:.0f} min ({ratio:.0%} failure)"),
                     evidence={"key": e.ip, "ip": e.ip, "asn": e.asn, "failures": len(fails),
@@ -211,17 +214,19 @@ def credential_stuffing(events: Iterable[AuthEvent], window_s: float = 900.0,
                 for x in w:
                     if x.success and x is not e:
                         yield Alert(
-                            detector="login.stuffing_success", severity="critical",
+                            detector="login.stuffing_success", severity="critical", ts=x.ts,
                             summary=f"Successful login for {x.user} from stuffing source {x.ip}",
                             evidence={"key": f"{x.ip}|{x.user}", "ip": x.ip, "user": x.user,
                                       "ts": _iso(x.ts)},
                         )
-            if e.ip in fired and e.success:
-                yield Alert(
-                    detector="login.stuffing_success", severity="critical",
-                    summary=f"Successful login for {e.user} from stuffing source {e.ip}",
-                    evidence={"key": f"{e.ip}|{e.user}", "ip": e.ip, "user": e.user, "ts": _iso(e.ts)},
-                )
+        # A success counts as "from a stuffing source" only while that IP was hot
+        # recently; IPs get reassigned, so it shouldn't stay tainted forever.
+        if e.success and e.ip in last_hot and e.ts - last_hot[e.ip] <= window_s:
+            yield Alert(
+                detector="login.stuffing_success", severity="critical", ts=e.ts,
+                summary=f"Successful login for {e.user} from stuffing source {e.ip}",
+                evidence={"key": f"{e.ip}|{e.user}", "ip": e.ip, "user": e.user, "ts": _iso(e.ts)},
+            )
 
 
 def analyze(events: list[AuthEvent], **kw) -> list[Alert]:

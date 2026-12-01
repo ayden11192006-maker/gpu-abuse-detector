@@ -2,7 +2,7 @@
   "_comment": "Indicators for well-known, publicly documented cryptocurrency miners. Names and pool conventions only; no binaries. Extend per your fleet. sha256 entries are left for operators to fill from their own threat-intel feeds.",
   "process_names": [
     "xmrig", "xmrig-cuda", "xmr-stak", "t-rex", "trex", "lolminer", "nbminer",
-    "phoenixminer", "gminer", "miner", "teamredminer", "bzminer", "rigel",
+    "phoenixminer", "gminer", "teamredminer", "bzminer", "rigel",
     "srbminer", "srbminer-multi", "ethminer", "nanominer", "cpuminer", "ccminer",
     "kawpowminer", "onezerominer", "wildrig", "excavator"
   ],
@@ -22,5 +22,6 @@
     "pool", "mining", "nanopool", "2miners", "f2pool", "ethermine", "hashvault",
     "supportxmr", "minexmr", "herominers", "nicehash", "moneroocean", "unmineable"
   ],
+  "benign_domain_suffixes": ["ntp.org", "ntppool.org", "pool.ntp.org"],
   "sha256": []
 }

@@ -21,14 +21,17 @@ def cmd_agent(args) -> int:
         proc_root=args.proc_root, persist_root=args.persist_root, baseline_path=args.baseline,
         signatures_path=args.signatures, interval_s=args.interval, ignore_loopback=args.ignore_loopback,
         thresholds=GpuThresholds(window=args.window, idle_after_s=args.idle_after),
+        heartbeat_s=args.heartbeat,
     )
     Agent(cfg, _sink(args)).run(iterations=1 if args.once else args.iterations)
     return 0
 
 
 def cmd_baseline(args) -> int:
+    import os
     from .persistence import save_baseline, snapshot
     snap = snapshot(args.persist_root)
+    os.makedirs(os.path.dirname(os.path.abspath(args.baseline)), exist_ok=True)
     save_baseline(snap, args.baseline)
     print(f"baseline: {len(snap)} files -> {args.baseline}", file=sys.stderr)
     return 0
@@ -76,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--window", type=int, default=10, help="samples a GPU must stay hot")
     a.add_argument("--idle-after", type=float, default=900.0, help="seconds of idle = nobody home")
     a.add_argument("--ignore-loopback", action="store_true")
+    a.add_argument("--heartbeat", type=float, default=0.0,
+                   help="emit an agent.heartbeat alert every N seconds (always sent, any --min-severity)")
     g = a.add_mutually_exclusive_group()
     g.add_argument("--once", action="store_true")
     g.add_argument("--iterations", type=int)
