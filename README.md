@@ -31,9 +31,9 @@ $ python3 scripts/demo_hijack.py
 ## Quick start
 
 ```bash
-git clone <this repo> && cd gpu-abuse-detector
+git clone https://github.com/ayden11192006-maker/gpu-abuse-detector && cd gpu-abuse-detector
 python3 scripts/demo_hijack.py            # 5-second end-to-end replay, all simulated
-python3 -m pip install pytest && python3 -m pytest -q   # 37 tests
+python3 -m pip install pytest && python3 -m pytest -q   # 54 tests
 
 # host agent, one pass, simulated GPU, sandboxed persistence root
 python3 -m gpuguard agent --once --gpu-source mock --persist-root /tmp/fake-root --baseline /tmp/b.json
@@ -48,11 +48,19 @@ Alerts are one JSON object per line:
 ```json
 {"detector": "proc.miner", "severity": "critical", "host": "gpu-vm-0142", "ts": 1796140800.1,
  "summary": "Possible miner process pid=374 (name=xmrig; 2 miner cmdline pattern(s))",
- "evidence": {"pid": 374, "comm": "xmrig", "cmdline": "/bin/sh ./xmrig 120 -o stratum+tcp://...",
+ "evidence": {"key": "374|/usr/bin/dash|xmrig", "pid": 374, "comm": "xmrig", "cmdline": "/bin/sh ./xmrig 120 -o stratum+tcp://...",
               "matched_names": ["xmrig"], "matched_patterns": ["stratum\\+(tcp|ssl|tls)://", "--donate-level"]}}
 ```
 
-Add `--webhook https://your-endpoint` to POST each alert, for example to Slack, a SIEM or an incident bot. Add `--out alerts.jsonl` to also append alerts to a file.
+Add `--webhook https://your-endpoint` to POST each alert, for example to Slack, a SIEM or an incident bot. Add `--out alerts.jsonl` to also append alerts to a file. Add `--heartbeat 300` to send an `agent.heartbeat` every 5 minutes, so your collector can alert when an agent goes silent.
+
+How alert delivery behaves:
+
+* **Each finding is reported once.** A finding counts as "the same" if it has the same process, the same file content, the same connection, or the same GPU episode. A file that changes again, or a second hijack after the GPU went quiet, alerts again.
+* **A dead webhook never stalls detection.** After a failed delivery, the webhook pauses for 60 s, and alerts still go to stdout and the file.
+* **Chat markup is escaped.** A file named `<!channel>` can't ping your Slack channel.
+* **Alerts include process command lines.** If your workloads pass secrets on the command line, treat the alert stream as sensitive.
+* **One failing detector doesn't stop the rest.** For example, if `nvidia-smi` hangs, you get an `agent.detector_error` alert and the other detectors keep running.
 
 ---
 
@@ -95,21 +103,21 @@ The *Limits* section below covers these.
 
 ### 1. GPU saturation with nobody home (`gpuguard/gpu.py`)
 
-The agent samples `nvidia-smi --query-gpu=utilization.gpu,power.draw,power.limit,memory.used,...` each poll. A `MockGpuSource` provides idle, gaming and miner profiles, so this runs without hardware.
+The agent samples `nvidia-smi --query-gpu=utilization.gpu,power.draw,power.limit,memory.used,...` each poll. A `MockGpuSource` provides idle, gaming and miner profiles, so this runs without hardware. Mock data is only used with `--gpu-source mock`. On a host with no `nvidia-smi`, the agent warns at startup and skips GPU checks, rather than quietly reporting simulated "all clear" data.
 
 An alert fires when **every** sample in a sliding window (default: 10 polls) meets all of these:
 
 * utilization ≥ 90%;
-* power ≥ 80% of the limit;
-* memory ≥ 50%;
+* power ≥ 80% of the limit (skipped when the card reports `[N/A]`, as many vGPU profiles do);
+* memory ≥ 50% (also skipped when not reported);
 * **and** the session is "nobody home": no session is connected, or input has been idle for ≥ 15 minutes.
 
-Severity goes up to `high` when the utilization trace is **flat** (stdev ≤ 3 points). Miners run at a constant load; games and renders are bursty.
+Severity goes up to `high` when the utilization trace is **flat** (stdev ≤ 3 points). Miners run at a constant load; games and renders are bursty. It alerts **once per episode**: when the GPU cools down or a user reconnects, the next saturation episode alerts again.
 
 The "is a person connected?" signal comes from a `SessionSource`:
 
 * `FileSession` reads a small JSON file (`{"active": true, "idle_seconds": 12}`). The platform's streaming broker should write it, because the broker knows when a client is connected.
-* `WhoSession` is a generic fallback that checks for logged-in users.
+* `WhoSession` is a generic fallback that checks for logged-in users. On headless VMs, where streaming sessions don't show up in `who`, it always reports "nobody home". Use `FileSession` in production.
 
 ### 2. Miner processes (`gpuguard/procs.py`)
 
@@ -123,9 +131,9 @@ Running from a deleted binary (`(deleted)`) adds to the score. The indicator lis
 
 ### 3. Pool connections (`gpuguard/net.py`)
 
-The agent parses `/proc/net/tcp` and `tcp6`. There is no packet capture, no root requirement and no active probing. It flags ESTABLISHED or SYN_SENT connections to common stratum ports (3333, 4444, 5555, 7777, 14444, …) and resolves the owning PID through socket inodes.
+The agent parses `/proc/net/tcp` and `tcp6`. There is no packet capture and no active probing. It flags ESTABLISHED or SYN_SENT connections to common stratum ports (3333, 4444, 5555, 7777, 14444, …). For flagged connections only, it resolves the owning PID through socket inodes. Seeing other users' PIDs needs root or `CAP_SYS_PTRACE`.
 
-It also scans process command lines, plus any DNS or proxy log text you feed it, for `stratum+tcp://host:port` URLs and pool-like hostnames.
+It also scans process command lines for `stratum+tcp://host:port` URLs and pool-like hostnames. Known-benign names such as `pool.ntp.org` are allow-listed. The same `scan_text()` API accepts DNS or proxy log lines, though there's no CLI for that yet.
 
 **The agent never resolves or connects to anything itself.** The only egress is the webhook you configure.
 
@@ -160,7 +168,7 @@ Read this section before deploying.
 | Detector | Will false-positive on | Will miss |
 |---|---|---|
 | `gpu.idle_saturation` | Long AI-training or render jobs a customer leaves running overnight, which is *legitimate* on rental platforms. Use per-product thresholds or allow-list job IDs. A broken session signal (missing file = "nobody home") also causes alerts, which is deliberate: it fails loud. | Throttled miners (for example a 60% cap). Mining *during* a live session. Non-NVIDIA GPUs (the agent only has an NVML/nvidia-smi source). |
-| `proc.miner` | Users who legitimately mine on their own rented GPU, if your terms allow it. Benign tools named `miner`. | Custom-compiled miners with new names, no telltale flags and an unknown hash. Miners hidden inside containers whose `/proc` the agent can't see (run it on the host or with `--pid=host`). |
+| `proc.miner` | Users who legitimately mine on their own rented GPU, if your terms allow it. (The generic name `miner` is deliberately not on the list.) | Custom-compiled miners with new names, no telltale flags and an unknown hash. Miners hidden inside containers whose `/proc` the agent can't see (run it on the host or with `--pid=host`). |
 | `net.pool_port` | Anything else that happens to use ports 3333/4444/5555, such as some dev servers. Local proxies (use `--ignore-loopback`). | Pools on 443/80, TLS-wrapped stratum, or traffic through a proxy or Tor. Pair it with your egress flow logs. |
 | `net.pool_domain` | Hostnames that merely contain "pool" or "mining". It is rated `medium` for this reason. | Fresh or obscure pool domains. |
 | `persistence.*` | Config management (Ansible, Chef), package upgrades and image rebuilds. Re-baseline after planned changes. | In-memory-only implants. Persistence in locations outside the watch list (shell rc files, `/etc/profile.d`, container entrypoints). |
@@ -181,8 +189,9 @@ Read this section before deploying.
 **Per GPU VM or host**, as a systemd service:
 
 ```bash
-sudo python3 -m pip install .                   # installs the `gpuguard` command
-sudo gpuguard baseline                          # snapshot persistence after the image is built
+sudo python3 -m venv /opt/gpuguard               # a venv avoids "externally-managed-environment" on modern distros
+sudo /opt/gpuguard/bin/pip install .
+sudo /opt/gpuguard/bin/gpuguard baseline        # snapshot persistence after the image is built
 sudo cp deploy/gpuguard.service /etc/systemd/system/
 sudo systemctl enable --now gpuguard
 ```
@@ -214,7 +223,7 @@ gpuguard/
   login/            impossible travel, signup bursts, credential stuffing, generator
   data/miners.json  indicator lists (names, cmdline regexes, ports, domains, hashes)
 scripts/demo_hijack.py   end-to-end simulated scenario
-tests/                   37 tests (unit, live /proc, end-to-end demo)
+tests/                   54 tests (unit, live /proc, end-to-end demo, review regressions)
 deploy/                  systemd unit
 WRITEUP.md               the write-up
 ```

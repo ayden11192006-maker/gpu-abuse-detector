@@ -27,12 +27,20 @@ class GpuSample:
     name: str = "gpu"
 
     @property
+    def power_known(self) -> bool:
+        return self.power_limit_w > 0  # many vGPU / some consumer SKUs report [N/A]
+
+    @property
+    def mem_known(self) -> bool:
+        return self.mem_total_mb > 0
+
+    @property
     def power_pct(self) -> float:
-        return 100.0 * self.power_w / self.power_limit_w if self.power_limit_w else 0.0
+        return 100.0 * self.power_w / self.power_limit_w if self.power_known else 0.0
 
     @property
     def mem_pct(self) -> float:
-        return 100.0 * self.mem_used_mb / self.mem_total_mb if self.mem_total_mb else 0.0
+        return 100.0 * self.mem_used_mb / self.mem_total_mb if self.mem_known else 0.0
 
 
 class GpuSource(Protocol):
@@ -78,6 +86,14 @@ class NvidiaSmiSource:
                 mem_used_mb=num(parts[5]), mem_total_mb=num(parts[6]),
             ))
         return samples
+
+
+class NoGpuSource:
+    """Used when no GPU telemetry is available; reports nothing (and the agent
+    warns at startup) rather than pretending with simulated data."""
+
+    def read(self) -> list[GpuSample]:
+        return []
 
 
 class MockGpuSource:
@@ -196,6 +212,15 @@ class GpuIdleSaturationDetector:
         self.t = thresholds or GpuThresholds()
         self.hist: dict[int, deque[GpuSample]] = defaultdict(lambda: deque(maxlen=self.t.window))
         self.unattended: deque[bool] = deque(maxlen=self.t.window)
+        self.firing: set[int] = set()            # GPUs currently in an alerted episode
+        self.episodes: dict[int, int] = defaultdict(int)
+
+    def _hot(self, x: GpuSample) -> bool:
+        # A metric the card doesn't report ([N/A]) must not make the check
+        # impossible to satisfy; that would be a silent blind spot.
+        return (x.util_pct >= self.t.util_pct
+                and (not x.power_known or x.power_pct >= self.t.power_pct)
+                and (not x.mem_known or x.mem_pct >= self.t.mem_pct))
 
     def observe(self, samples: list[GpuSample], session: SessionState) -> Iterator[Alert]:
         nobody_home = (not session.active) or session.idle_seconds >= self.t.idle_after_s
@@ -203,12 +228,14 @@ class GpuIdleSaturationDetector:
         for s in samples:
             h = self.hist[s.index]
             h.append(s)
-            if len(h) < self.t.window or not all(self.unattended):
+            if not (self.unattended[-1] and self._hot(s)):
+                self.firing.discard(s.index)  # episode over; the next one alerts again
                 continue
-            hot = all(x.util_pct >= self.t.util_pct and x.power_pct >= self.t.power_pct
-                      and x.mem_pct >= self.t.mem_pct for x in h)
-            if not hot:
+            if (len(h) < self.t.window or not all(self.unattended)
+                    or not all(self._hot(x) for x in h) or s.index in self.firing):
                 continue
+            self.firing.add(s.index)
+            self.episodes[s.index] += 1
             utils = [x.util_pct for x in h]
             mean = sum(utils) / len(utils)
             stdev = (sum((u - mean) ** 2 for u in utils) / len(utils)) ** 0.5
@@ -216,12 +243,15 @@ class GpuIdleSaturationDetector:
             yield Alert(
                 detector=self.name,
                 severity="high" if flat else "medium",
-                summary=(f"GPU {s.index} saturated for {len(h)} samples "
-                         f"(util~{mean:.0f}%, power~{s.power_pct:.0f}%) with no active user session"),
+                summary=(f"GPU {s.index} saturated for {len(h)} samples (util~{mean:.0f}%"
+                         + (f", power~{s.power_pct:.0f}%" if s.power_known else ", power n/a")
+                         + ") with no active user session"),
                 evidence={
+                    "key": f"gpu{s.index}#episode{self.episodes[s.index]}",
                     "gpu_index": s.index, "gpu_name": s.name,
                     "util_mean": round(mean, 1), "util_stdev": round(stdev, 2),
-                    "power_pct": round(s.power_pct, 1), "mem_pct": round(s.mem_pct, 1),
+                    "power_pct": round(s.power_pct, 1) if s.power_known else None,
+                    "mem_pct": round(s.mem_pct, 1) if s.mem_known else None,
                     "session_active": session.active, "idle_seconds": session.idle_seconds,
                     "flat_profile": flat,
                 },
