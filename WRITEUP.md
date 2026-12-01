@@ -4,7 +4,7 @@
 
 ## 1. What happened at Shadow, and what we actually know
 
-Over the weekend of 29–30 November 2026, Shadow, the French cloud-PC and cloud-gaming provider, took its service offline. Shadow told its community that attackers had used AI to orchestrate attempts to access its GPU servers at very large scale [1][2]. By 1 December, Shadow said on X that its teams had "strengthened security across thousands of servers", that it was "still seeing intermittent attack attempts", and that it planned to reopen a first data centre only "if all conditions are met" [3]. Press reports list six data centres in scope, in France, Germany, Canada and the US [1][2].
+Over the weekend of 29–30 November 2026, Shadow, the French cloud-PC and cloud-gaming provider, took its service offline. Shadow told its community that attackers had used AI to orchestrate attempts to access its GPU servers at very large scale [1][2]. In a service update on 1 December, posted on X and on its status page, Shadow said its teams had "strengthened security across thousands of servers", that it was "still seeing intermittent attack attempts", and that it planned to reopen a first data centre only "if all conditions are met" [3]. Press reports list six data centres in scope, in France, Germany, Canada and the US [1][2].
 
 On customer data, Shadow's position as reported is that personal data is held on separate, additionally protected servers, and that it had detected no unauthorised access to that data so far [1][2].
 
@@ -102,11 +102,11 @@ The README's *Limits and false positives* table lists these failure modes honest
 
 ## Sources
 
-All accessed 1 December 2026. Items [1]–[4] are recent coverage of an ongoing incident and may be updated. Shadow's own status page (status.shadow.tech) and official channels are the primary sources and should be checked for the latest statements.
+All accessed 1 December 2026. Items [1]–[4] are recent coverage of an ongoing incident and may be updated. Item [3] is Shadow's own statement. Its status page and official channels are the primary sources and should be checked for the latest statements.
 
 1. Cyberattaque.org, "Shadow : une cyberattaque orchestrée par l'IA paralyse ses serveurs", 1 Dec 2026. https://www.cyberattaque.org/shadow-des-hackers-utilisent-lia-pour-sattaquer-a-des-milliers-de-serveurs/
 2. Cybersixt, "Shadow PC down: AI-driven attacks on GPU servers halt service", Dec 2026. https://cybersixt.com/originals/shadow-pc-security-incident
-3. Shadow (@Shadow_Official) on X, service update, 1 Dec 2026. https://x.com/Shadow_Official/status/2127716846602182746 (quoted from the post text as shown in search results; check against the post before republishing).
+3. Shadow, service update, 1 Dec 2026. Published on X by @Shadow_Official: https://x.com/Shadow_Official/status/2127716846602182746. The same wording appears on Shadow's status page: https://status.shadow.tech/. Full text of the X post: "⚠️ Service update Last night, our teams strengthened security across thousands of servers. We are still seeing intermittent attack attempts. Our next goal: reopening the first data center tonight, but only if all conditions are met." Quoted as indexed by web search on 1 Dec 2026, from both copies. X requires login to view posts, and the status page is a live page that will change as the incident develops.
 4. InformatiqueNews, "Avec Blade, Shadow veut faire tourner l'IA quand ses joueurs dorment", Oct 2026. https://www.informatiquenews.fr/shadow-blade-gpu-cloud-gaming-ia-251009
 5. MITRE ATT&CK, T1496 Resource Hijacking. https://attack.mitre.org/techniques/T1496/
 6. Google Cloud, "Coin mining, ransomware, APTs target cloud: GCAT report" (Threat Horizons, Nov 2021). https://cloud.google.com/blog/products/identity-security/coin-mining-ransomware-apts-target-cloud-gcat-report
