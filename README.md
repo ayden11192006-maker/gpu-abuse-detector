@@ -1,5 +1,7 @@
 # gpu-abuse-detector (`gpuguard`)
 
+[![tests](https://github.com/ayden11192006-maker/gpu-abuse-detector/actions/workflows/tests.yml/badge.svg)](https://github.com/ayden11192006-maker/gpu-abuse-detector/actions/workflows/tests.yml)
+
 **An open-source detector for GPU compute theft on cloud-gaming and GPU-rental hosts.**
 
 It has two parts:
